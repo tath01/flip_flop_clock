@@ -311,12 +311,13 @@ class MultiTimerManager extends ChangeNotifier {
     if (playSound != null) _playSound = playSound;
     if (haptic != null) _haptic = haptic;
     if (systemSoundId != null) _systemSoundId = systemSoundId;
+    final wasAlarming = t._isCompleted || anyCompleted;
     t._isRunning = false;
     t._targetEnd = null;
     t._remainingSeconds = t._totalSeconds;
     t._isCompleted = false;
     SystemFeedback.stopAlarm();
-    if (_playSound) {
+    if (!wasAlarming && _playSound) {
       SystemFeedback.playSystemSound(
         soundId: _systemSoundId,
         fallbackAlert: true,
@@ -324,7 +325,7 @@ class MultiTimerManager extends ChangeNotifier {
       );
     }
     if (_haptic) {
-      SystemFeedback.vibrate(durationMs: 120);
+      SystemFeedback.vibrate(durationMs: wasAlarming ? 60 : 120);
     }
     _ensureTickerState();
     notifyListeners();

@@ -486,4 +486,95 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(calls, contains('stopAlarm'));
   });
+
+  test('Reset silences ringing alarm instead of replaying sound', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('com.flipclock.flip_clock_app/system');
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    final mgr = MultiTimerManager(initialSeconds: 1, initialTitle: 'Done');
+    addTearDown(mgr.dispose);
+    mgr.start(mgr.selectedId, playSound: true, haptic: false);
+    await Future<void>.delayed(const Duration(milliseconds: 1150));
+    mgr.syncNow(playSound: true, haptic: false);
+    expect(mgr.selected.isCompleted, isTrue);
+
+    calls.clear();
+    mgr.reset(mgr.selectedId, playSound: true, haptic: false);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, contains('stopAlarm'));
+    expect(calls, isNot(contains('playSystemSound')));
+    expect(mgr.selected.isCompleted, isFalse);
+  });
+
+  test('Seconds grow when minutes fade to 00 with default settings', () {
+    final settings = AppSettings();
+    expect(settings.autoHideZeroHours, isTrue);
+    expect(settings.autoHideZeroMinutes, isTrue);
+  });
+
+  testWidgets('Minutes fade out and seconds enlarge when minutes hit 00',
+      (tester) async {
+    final settings = AppSettings();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 800,
+            height: 400,
+            child: FlipTimeDisplay(
+              hours: 0,
+              minutes: 1,
+              seconds: 0,
+              settings: settings,
+              showHours: false,
+              showMinutes: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final withMinutes =
+        tester.widgetList<FlipCard>(find.byType(FlipCard)).toList();
+    expect(withMinutes.length, 2);
+    final secWidthWithMinutes = withMinutes[1].width;
+
+    // Minutes hit 00 -> fade into background and seconds expand
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 800,
+            height: 400,
+            child: FlipTimeDisplay(
+              hours: 0,
+              minutes: 0,
+              seconds: 59,
+              settings: settings,
+              showHours: false,
+              showMinutes: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final secondsOnly =
+        tester.widgetList<FlipCard>(find.byType(FlipCard)).toList();
+    expect(secondsOnly.length, 1);
+    expect(secondsOnly.first.width, greaterThan(secWidthWithMinutes));
+  });
 }

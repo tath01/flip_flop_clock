@@ -264,7 +264,7 @@ class AppSettings extends ChangeNotifier {
     this._showSeparators = true,
     this._blinkSeparators = true,
     this._autoHideZeroHours = true,
-    this._autoHideZeroMinutes = false,
+    this._autoHideZeroMinutes = true,
     this._autoStartSavedTimer = false,
     this._playSounds = true,
     this._hapticFeedback = true,
@@ -640,7 +640,7 @@ class AppSettings extends ChangeNotifier {
     _showSeparators = true;
     _blinkSeparators = true;
     _autoHideZeroHours = true;
-    _autoHideZeroMinutes = false;
+    _autoHideZeroMinutes = true;
     _autoStartSavedTimer = false;
     _playSounds = true;
     _hapticFeedback = true;
@@ -682,7 +682,7 @@ class AppSettings extends ChangeNotifier {
       'showSeparators': _showSeparators,
       'blinkSeparators': _blinkSeparators,
       'autoHideZeroHours': _autoHideZeroHours,
-      'autoHideZeroMinutes': _autoHideZeroMinutes,
+      'autoHideZeroMinutesV2': _autoHideZeroMinutes,
       'autoStartSavedTimerV2': _autoStartSavedTimer,
       'playSounds': _playSounds,
       'hapticFeedback': _hapticFeedback,
@@ -740,8 +740,9 @@ class AppSettings extends ChangeNotifier {
     _showSeparators = (map['showSeparators'] as bool?) ?? _showSeparators;
     _blinkSeparators = (map['blinkSeparators'] as bool?) ?? _blinkSeparators;
     _autoHideZeroHours = (map['autoHideZeroHours'] as bool?) ?? _autoHideZeroHours;
-    _autoHideZeroMinutes =
-        (map['autoHideZeroMinutes'] as bool?) ?? _autoHideZeroMinutes;
+    // Use V2 key so existing persisted `false` values migrate to auto-hide true
+    // without wiping user theme customizations.
+    _autoHideZeroMinutes = (map['autoHideZeroMinutesV2'] as bool?) ?? true;
     // Use a new key so previously persisted `true` values from older builds
     // migrate cleanly to load-first (false) without wiping theme customizations.
     _autoStartSavedTimer = (map['autoStartSavedTimerV2'] as bool?) ?? false;
