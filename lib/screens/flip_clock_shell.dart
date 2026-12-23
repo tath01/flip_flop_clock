@@ -26,7 +26,8 @@ class FlipClockShell extends StatefulWidget {
   State<FlipClockShell> createState() => _FlipClockShellState();
 }
 
-class _FlipClockShellState extends State<FlipClockShell> {
+class _FlipClockShellState extends State<FlipClockShell>
+    with WidgetsBindingObserver {
   AppMode _mode = AppMode.clock;
   bool _focusMode = false;
   bool _desktopDrawerOpen = false;
@@ -36,9 +37,15 @@ class _FlipClockShellState extends State<FlipClockShell> {
   final FocusNode _focusNode = FocusNode();
   bool? _lastWakelock;
 
+  // Track last pushed live-notification signature so Android's native
+  // chronometer ticks smoothly without spamming IPC every frame.
+  String _lastSwNotifSig = '';
+  String _lastTimerNotifSig = '';
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _stopwatchController = StopwatchController();
     final initialPreset = widget.timerStore.presets.isNotEmpty
         ? widget.timerStore.presets.firstWhere(
@@ -55,9 +62,118 @@ class _FlipClockShellState extends State<FlipClockShell> {
     );
     _syncPlatformPreferences();
     widget.settings.addListener(_syncPlatformPreferences);
+    _stopwatchController.addListener(_syncLiveNotifications);
+    _timerManager.addListener(_syncLiveNotifications);
     SystemFeedback.attachAlarmListener(
       onAlarmDismissed: _timerManager.dismissAllCompleted,
+      onLiveAction: _handleLiveAction,
     );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      _syncLiveNotifications(force: true);
+    }
+  }
+
+  void _handleLiveAction(String kind, String action, String? timerId) {
+    final s = widget.settings;
+    if (kind == 'stopwatch') {
+      if (action == 'lap') {
+        _stopwatchController.lap(
+          playSound: s.playSounds,
+          haptic: s.hapticFeedback,
+        );
+      } else if (action == 'toggle') {
+        _stopwatchController.toggle(
+          playSound: s.playSounds,
+          haptic: s.hapticFeedback,
+        );
+      } else if (action == 'reset') {
+        _stopwatchController.reset(
+          playSound: s.playSounds,
+          haptic: s.hapticFeedback,
+        );
+      }
+    } else if (kind == 'timer') {
+      final targetId = (timerId != null &&
+              _timerManager.timers.any((t) => t.instanceId == timerId))
+          ? timerId
+          : _timerManager.selectedId;
+      if (action == 'toggle') {
+        _timerManager.toggle(
+          targetId,
+          playSound: s.playSounds,
+          haptic: s.hapticFeedback,
+        );
+      } else if (action == 'reset') {
+        _timerManager.reset(
+          targetId,
+          playSound: s.playSounds,
+          haptic: s.hapticFeedback,
+          systemSoundId: s.selectedSystemSoundId,
+        );
+      }
+    }
+    _syncLiveNotifications(force: true);
+  }
+
+  void _syncLiveNotifications({bool force = false}) {
+    // 1) Live Stopwatch notification
+    final sw = _stopwatchController;
+    final swShow = sw.hasStarted;
+    final swSig = '$swShow|${sw.isRunning}|${sw.laps.length}';
+    if (force || swSig != _lastSwNotifSig) {
+      _lastSwNotifSig = swSig;
+      SystemFeedback.updateStopwatchNotification(
+        show: swShow,
+        isRunning: sw.isRunning,
+        elapsedMs: sw.elapsed.inMilliseconds,
+        lapCount: sw.laps.length,
+      );
+    }
+
+    // 2) Live Timer notification (picks selected running timer, else first running,
+    // else selected paused-midway timer)
+    final mgr = _timerManager;
+    final runningTimers = mgr.timers.where((t) => t.isRunning).toList();
+    ActiveTimer? displayTimer;
+    if (runningTimers.isNotEmpty) {
+      displayTimer = mgr.selected.isRunning ? mgr.selected : runningTimers.first;
+    } else if (!mgr.selected.isCompleted &&
+        mgr.selected.remainingSeconds < mgr.selected.totalSeconds &&
+        mgr.selected.remainingSeconds > 0) {
+      displayTimer = mgr.selected;
+    } else {
+      for (final t in mgr.timers) {
+        if (!t.isCompleted &&
+            t.remainingSeconds < t.totalSeconds &&
+            t.remainingSeconds > 0) {
+          displayTimer = t;
+          break;
+        }
+      }
+    }
+
+    final timerShow = displayTimer != null;
+    final extraRunning = runningTimers.length > 1 ? runningTimers.length - 1 : 0;
+    final timerSig = timerShow
+        ? 'true|${displayTimer.instanceId}|${displayTimer.isRunning}|${displayTimer.title}|${displayTimer.note}|$extraRunning'
+        : 'false';
+    if (force || timerSig != _lastTimerNotifSig) {
+      _lastTimerNotifSig = timerSig;
+      SystemFeedback.updateTimerNotification(
+        show: timerShow,
+        timerId: displayTimer?.instanceId,
+        title: displayTimer?.title ?? 'Timer',
+        note: displayTimer?.note ?? '',
+        isRunning: displayTimer?.isRunning ?? false,
+        remainingMs: (displayTimer?.remainingSeconds ?? 0) * 1000,
+        extraRunningCount: extraRunning,
+      );
+    }
   }
 
   void _syncPlatformPreferences() {
@@ -105,6 +221,9 @@ class _FlipClockShellState extends State<FlipClockShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stopwatchController.removeListener(_syncLiveNotifications);
+    _timerManager.removeListener(_syncLiveNotifications);
     SystemFeedback.detachAlarmListener();
     widget.settings.removeListener(_syncPlatformPreferences);
     try {

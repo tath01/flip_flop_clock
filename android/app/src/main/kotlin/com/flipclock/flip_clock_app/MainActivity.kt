@@ -31,6 +31,15 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        LiveNotificationHelper.onLiveActionCallback = { kind, action, timerId ->
+            runOnUiThread {
+                channel.invokeMethod(
+                    "onLiveAction",
+                    mapOf("kind" to kind, "action" to action, "timerId" to timerId)
+                )
+            }
+        }
+
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getSystemSounds" -> {
@@ -61,6 +70,41 @@ class MainActivity : FlutterActivity() {
                     performVibrate(ms.toLong())
                     result.success(true)
                 }
+                "updateStopwatchNotification" -> {
+                    val show = call.argument<Boolean>("show") ?: false
+                    if (show) {
+                        val isRunning = call.argument<Boolean>("isRunning") ?: false
+                        val elapsedMs = (call.argument<Number>("elapsedMs") ?: 0L).toLong()
+                        val lapCount = (call.argument<Number>("lapCount") ?: 0).toInt()
+                        LiveNotificationHelper.showStopwatch(this, isRunning, elapsedMs, lapCount)
+                    } else {
+                        LiveNotificationHelper.cancel(this, "stopwatch")
+                    }
+                    result.success(true)
+                }
+                "updateTimerNotification" -> {
+                    val show = call.argument<Boolean>("show") ?: false
+                    if (show) {
+                        val timerId = call.argument<String>("timerId")
+                        val title = call.argument<String>("title") ?: "Timer"
+                        val note = call.argument<String>("note") ?: ""
+                        val isRunning = call.argument<Boolean>("isRunning") ?: false
+                        val remainingMs = (call.argument<Number>("remainingMs") ?: 0L).toLong()
+                        val extraRunning = (call.argument<Number>("extraRunningCount") ?: 0).toInt()
+                        LiveNotificationHelper.showTimer(
+                            this,
+                            timerId,
+                            title,
+                            note,
+                            isRunning,
+                            remainingMs,
+                            extraRunning
+                        )
+                    } else {
+                        LiveNotificationHelper.cancel(this, "timer")
+                    }
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -83,6 +127,16 @@ class MainActivity : FlutterActivity() {
         if (AlarmController.pendingDismiss) {
             AlarmController.pendingDismiss = false
             methodChannel?.invokeMethod("onAlarmDismissed", null)
+        }
+        if (LiveNotificationHelper.pendingActions.isNotEmpty()) {
+            val copy = LiveNotificationHelper.pendingActions.toList()
+            LiveNotificationHelper.pendingActions.clear()
+            for ((kind, action, timerId) in copy) {
+                methodChannel?.invokeMethod(
+                    "onLiveAction",
+                    mapOf("kind" to kind, "action" to action, "timerId" to timerId)
+                )
+            }
         }
     }
 
@@ -148,6 +202,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         AlarmController.onDismissedCallback = null
+        LiveNotificationHelper.onLiveActionCallback = null
         super.onDestroy()
     }
 }

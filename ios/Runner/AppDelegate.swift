@@ -43,6 +43,10 @@ import UIKit
           result(true)
         case "stopAlarm":
           result(true)
+        case "updateStopwatchNotification":
+          result(true)
+        case "updateTimerNotification":
+          result(true)
         case "vibrate":
           AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
           result(true)

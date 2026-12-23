@@ -577,4 +577,68 @@ void main() {
     expect(secondsOnly.length, 1);
     expect(secondsOnly.first.width, greaterThan(secWidthWithMinutes));
   });
+
+  testWidgets('Running stopwatch and timer publish live notifications',
+      (tester) async {
+    const channel = MethodChannel('com.flipclock.flip_clock_app/system');
+    final swNotifs = <Map<dynamic, dynamic>>[];
+    final timerNotifs = <Map<dynamic, dynamic>>[];
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'updateStopwatchNotification' && call.arguments is Map) {
+        swNotifs.add(Map<dynamic, dynamic>.from(call.arguments as Map));
+      } else if (call.method == 'updateTimerNotification' &&
+          call.arguments is Map) {
+        timerNotifs.add(Map<dynamic, dynamic>.from(call.arguments as Map));
+      }
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      FlipClockApp(settings: AppSettings(), timerStore: TimerStore()),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Start stopwatch -> live notification shown
+    await tester.tap(find.text('Stopwatch'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Start'));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(swNotifs.isNotEmpty, isTrue);
+    expect(swNotifs.last['show'], isTrue);
+    expect(swNotifs.last['isRunning'], isTrue);
+
+    // Reset stopwatch -> live notification cancelled
+    await tester.tap(find.text('Reset'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(swNotifs.last['show'], isFalse);
+
+    // Start timer -> live countdown notification shown
+    await tester.tap(find.text('Timer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Start'));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(timerNotifs.isNotEmpty, isTrue);
+    expect(timerNotifs.last['show'], isTrue);
+    expect(timerNotifs.last['isRunning'], isTrue);
+    expect(timerNotifs.last['remainingMs'], greaterThan(0));
+
+    // Reset timer -> live countdown notification cancelled
+    await tester.tap(find.text('Reset'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(timerNotifs.last['show'], isFalse);
+  });
 }

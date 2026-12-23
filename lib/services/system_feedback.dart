@@ -39,21 +39,36 @@ class SystemFeedback {
       MethodChannel('com.flipclock.flip_clock_app/system');
 
   static VoidCallback? _onAlarmDismissed;
+  static void Function(String kind, String action, String? timerId)?
+      _onLiveAction;
   static bool _handlerRegistered = false;
 
-  static void attachAlarmListener({required VoidCallback onAlarmDismissed}) {
+  static void attachAlarmListener({
+    required VoidCallback onAlarmDismissed,
+    void Function(String kind, String action, String? timerId)? onLiveAction,
+  }) {
     _onAlarmDismissed = onAlarmDismissed;
+    _onLiveAction = onLiveAction;
     if (_handlerRegistered) return;
     _handlerRegistered = true;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onAlarmDismissed') {
         _onAlarmDismissed?.call();
+      } else if (call.method == 'onLiveAction' && call.arguments is Map) {
+        final args = call.arguments as Map;
+        final kind = args['kind']?.toString() ?? '';
+        final action = args['action']?.toString() ?? '';
+        final timerId = args['timerId']?.toString();
+        if (kind.isNotEmpty && action.isNotEmpty) {
+          _onLiveAction?.call(kind, action, timerId);
+        }
       }
     });
   }
 
   static void detachAlarmListener() {
     _onAlarmDismissed = null;
+    _onLiveAction = null;
   }
 
   static Future<List<SystemSoundOption>> getSystemSounds() async {
@@ -125,6 +140,48 @@ class SystemFeedback {
   static Future<void> stopAlarm() async {
     try {
       await _channel.invokeMethod<bool>('stopAlarm');
+    } catch (_) {
+      // Safe no-op on platforms/tests without native channel.
+    }
+  }
+
+  static Future<void> updateStopwatchNotification({
+    required bool show,
+    bool isRunning = false,
+    int elapsedMs = 0,
+    int lapCount = 0,
+  }) async {
+    try {
+      await _channel.invokeMethod<bool>('updateStopwatchNotification', {
+        'show': show,
+        'isRunning': isRunning,
+        'elapsedMs': elapsedMs,
+        'lapCount': lapCount,
+      });
+    } catch (_) {
+      // Safe no-op on platforms/tests without native channel.
+    }
+  }
+
+  static Future<void> updateTimerNotification({
+    required bool show,
+    String? timerId,
+    String title = 'Timer',
+    String note = '',
+    bool isRunning = false,
+    int remainingMs = 0,
+    int extraRunningCount = 0,
+  }) async {
+    try {
+      await _channel.invokeMethod<bool>('updateTimerNotification', {
+        'show': show,
+        'timerId': timerId,
+        'title': title,
+        'note': note,
+        'isRunning': isRunning,
+        'remainingMs': remainingMs,
+        'extraRunningCount': extraRunningCount,
+      });
     } catch (_) {
       // Safe no-op on platforms/tests without native channel.
     }

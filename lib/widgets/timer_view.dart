@@ -1855,12 +1855,18 @@ class _PresetCard extends StatelessWidget {
               const SizedBox(height: 1),
               Row(
                 children: [
-                  Text(
-                    preset.formattedDuration,
-                    style: s.buildDigitTextStyle(18).copyWith(
-                          color: tagColor,
-                          letterSpacing: 0.6,
-                        ),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        preset.formattedDuration,
+                        style: s.buildDigitTextStyle(18).copyWith(
+                              color: tagColor,
+                              letterSpacing: 0.6,
+                            ),
+                      ),
+                    ),
                   ),
                   if (isRunning || isCompleted) ...[
                     const SizedBox(width: 7),
